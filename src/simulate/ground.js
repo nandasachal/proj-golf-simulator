@@ -267,7 +267,14 @@ function bounceOn(velocity, spin, turf, normal) {
 // where they meet the surface; the roll is stepped, pulled downhill by gravity
 // and slowed by the turf, so it can curve, gain speed or stop short. Heights in
 // the path are the ground's (the ball's centre is a radius above).
-function groundRunOn(landing, turf, ground) {
+function groundRunOn(landing, turf, heightAt) {
+  const ground = (x, z) => {
+    const height = heightAt(x, z);
+    if (!Number.isFinite(height)) {
+      throw new Error(`The ground has no height at x ${x}, z ${z}`);
+    }
+    return height;
+  };
   const onGround = (p) => p.setY(ground(p.x, p.z));
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const start = onGround(landing.position.clone());

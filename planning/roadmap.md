@@ -47,6 +47,12 @@
 
 ## Should Have
 
+- [done] **Ball physics follows ground height and slope** (2026-12-31) — an
+  optional ground for `shot.js` and `ground.js`, first used by
+  `proj-influencer-golf-animations`; the app itself passes none. See
+  [eng-plans/ground-height-and-slope.md](eng-plans/ground-height-and-slope.md).
+  - Hills or sloped greens in the simulator's own scene (not started).
+
 - **Club view and more settings** (asked 2026-11-22) — see
   [product-specs/club-setup-view.md](product-specs/club-setup-view.md).
   - [done] Phase 1: one club view at true size, framed on the selected

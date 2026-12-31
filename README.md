@@ -197,10 +197,14 @@ than abstract.
   const run = groundRun(shot.points[shot.points.length - 1], turf, ground);
   // shot.points end on the ground; run.points, run.rest follow it; run.atRest
   ```
+  From Node the modules need a resolver for their extensionless imports (the
+  app is bundled); the video project's `simulator.mjs` has one.
   - *Flight*: the same forces, carried on until the ball meets the ground,
     below or above the tee. `aim()` flies the shot again down the new line,
     since the ground does not turn with it. A ground the ball never reaches in
-    60 s throws.
+    60 s throws, and so does a ground that returns no number during the run.
+    The ground should be continuous: at a sheer step the ball is put at the
+    step's foot.
   - *Slope* is measured across 1 m (`SLOPE_SPAN`), which suits heights
     surveyed about a metre apart; features smaller than that are not felt.
   - *Bounce*: the same impact model, worked in the slope's own frame (the
@@ -217,7 +221,7 @@ than abstract.
     textbook; using Penner's level-ground impact unchanged on a slope, and
     judging "too small to be a hop" by speed away from the slope, are
     assumptions with no data behind them. Level ground at height 0 reproduces
-    the no-ground result (landing to 1e-6 m, rest to 1 mm). On Pebble Beach's
+    the no-ground result (landing to 1e-9 m, rest to 1 mm). On Pebble Beach's
     7th (gap wedge, green 8.85 m down, 2.3% rising to the right) the slope
     moves the ball 0.31 m left, close to a hand estimate of 0.3 m.
   - *Limits*: one turf everywhere (no bunkers, rough or water); no wind; hops

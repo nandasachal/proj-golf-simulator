@@ -65,9 +65,9 @@ const surveyed = (x, z) => {
 
 describe("groundNormal", () => {
   test("level ground points straight up", () => {
-    expect(groundNormal(levelGround(3), 5, 9).equals(new Vector3(0, 1, 0))).toBe(
-      true,
-    );
+    expect(
+      groundNormal(levelGround(3), 5, 9).equals(new Vector3(0, 1, 0)),
+    ).toBe(true);
   });
 
   test("leans away from the rise, by the slope's angle", () => {
@@ -173,7 +173,7 @@ describe("bounce and roll on a ground", () => {
           const level = play(swing, levelGround(0), turf, aim);
           expect(
             level.landing.position.distanceTo(plain.landing.position),
-          ).toBeLessThan(1e-6);
+          ).toBeLessThan(1e-9);
           expect(level.run.rest.distanceTo(plain.run.rest)).toBeLessThan(1e-3);
           expect(level.run.hops).toBe(plain.run.hops);
           expect(Math.abs(level.run.seconds - plain.run.seconds)).toBeLessThan(
@@ -284,6 +284,13 @@ describe("bounce and roll on a ground", () => {
     const run = groundRun(arriving(TOUR_DRIVE), NORMAL, cliff);
     expect(run.atRest).toBe(false);
     expect(run.seconds).toBeLessThan(60.5);
+  });
+
+  test("a ground with a hole in it is an error, not a silent NaN", () => {
+    const holed = (x, z) => (z > 101 ? NaN : 0);
+    expect(() => groundRun(arriving(TOUR_DRIVE), NORMAL, holed)).toThrow(
+      /no height/,
+    );
   });
 
   test("a gentle slope the turf can hold: the ball stops on it", () => {

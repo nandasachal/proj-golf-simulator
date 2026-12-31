@@ -1,6 +1,6 @@
 # Phase: ground height and slope in the ball physics
 
-Status: approved 2026-12-31 (Sachal: "write the plan and execute on it") | in progress
+Status: approved 2026-12-31 (Sachal: "write the plan and execute on it") | done 2026-12-31
 Tier: 1
 Builds on: [ball-physics-review.md](ball-physics-review.md)
 
@@ -54,27 +54,27 @@ down. A 60 s cap ends a run on a slope that never lets it stop, reported as
 
 ## Acceptance criteria
 
-- [ ] AC1: with no ground, results are exactly today's. Shots captured from
+- [x] AC1: with no ground, results are exactly today's. Shots captured from
       commit 7e03646, across several clubs, turfs and aims, are pinned in a
       regression test (to 1e-9), and a one-off comparison against that commit's
       code is bit-for-bit equal at every path point.
-- [ ] AC2: flat ground at height 0 matches no ground: landing within 1e-9 m, rest
+- [x] AC2: flat ground at height 0 matches no ground: landing within 1e-9 m, rest
       within 1 mm, same hop count, time within 1 ms.
-- [ ] AC3: a green below the tee carries farther and one above carries shorter;
+- [x] AC3: a green below the tee carries farther and one above carries shorter;
       the flight's last point is on the ground.
-- [ ] AC4: a sideways slope bends the run downhill; mirrored slopes and shots give
+- [x] AC4: a sideways slope bends the run downhill; mirrored slopes and shots give
       mirrored results.
-- [ ] AC5: downhill runs farther than level, which runs farther than uphill.
-- [ ] AC6: a slope too steep to stop on still finishes.
-- [ ] AC7: on slopes and on a bumpy 1 m survey grid, the path has no jumps, time
+- [x] AC5: downhill runs farther than level, which runs farther than uphill.
+- [x] AC6: a slope too steep to stop on still finishes.
+- [x] AC7: on slopes and on a bumpy 1 m survey grid, the path has no jumps, time
       always moves forward and no point is below the ground.
-- [ ] AC8: aiming with a ground lands on the ground along the aimed line.
-- [ ] AC9: the reference shot (gap wedge, 65.5 mph, green 8.85 m down, 2.3%
+- [x] AC8: aiming with a ground lands on the ground along the aimed line.
+- [x] AC9: the reference shot (gap wedge, 65.5 mph, green 8.85 m down, 2.3%
       rising to the right) runs from plain Node and drifts left, by less than 1 m.
       Not tuned to a figure.
-- [ ] AC10: existing tests pass unedited, and all of `scripts/check.sh` is green.
-- [ ] AC11: the app passes no ground and behaves as before in the browser.
-- [ ] AC12: README describes the behaviour, what is measured versus tuned or
+- [x] AC10: existing tests pass unedited, and all of `scripts/check.sh` is green.
+- [x] AC11: the app passes no ground and behaves as before in the browser.
+- [x] AC12: README describes the behaviour, what is measured versus tuned or
       assumed, and the limits.
 
 ## Verify
@@ -92,3 +92,11 @@ numbers, and the browser readout.
 
 All criteria pass, or 3 failed attempts at one, or the next step would push,
 merge or deploy.
+
+## Result (2026-12-31)
+
+All twelve pass; `loop-evaluator` verdict PASS with nothing to fix. Old code versus
+new with no ground: 540 shots, 3,219,591 points, 0 differences. Reference shot on
+the surveyed hole: lands (-1.233, -8.830, 94.152), rests 0.307 m left of where a
+level green would leave it. Taken from the review: a ground that returns no number
+now throws in `groundRun`, and the level-ground test holds landing to 1e-9.
