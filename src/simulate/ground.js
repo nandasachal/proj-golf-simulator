@@ -1,7 +1,9 @@
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
+import { groundNormal } from "./terrain";
 
 // What happens after the ball first touches down: a series of bounces, then a
-// roll to rest. SI units, +y up, flat ground at y = 0.
+// roll to rest. SI units, +y up. The ground is flat at y = 0 unless groundRun
+// is given a ground (terrain.js), which it then follows: see groundRunOn.
 //
 // Bounce follows Penner's model (Can. J. Phys. 80, 2002): a rigid impact
 // against a surface tilted back by the pitch mark the ball digs, with
@@ -24,6 +26,11 @@ const TILT_ANGLE = 44.4 * DEGREES;
 const MIN_HOP_SPEED = 1.0;
 const MAX_BOUNCES = 40;
 const STEP_SECONDS = 0.01;
+// On a ground with slopes: a rolling solid ball turns 2/7 of gravity's pull
+// into spin, so it gains speed downhill at 5/7 of it.
+const ROLLING_SHARE = 5 / 7;
+// A run on a slope too steep to stop on is cut off here.
+const MAX_RUN_SECONDS = 60;
 
 // All three are perennial ryegrass (upright, no grain), differing in height of
 // cut, soil firmness and whether the leaf is wet.
@@ -167,7 +174,11 @@ export function bounce(velocity, spin, turf) {
 // Everything after first touchdown. `landing` is the last point of a Shot
 // (position, velocity, angularVelocity). Returns the path as timed points
 // (t in seconds from touchdown) and where the ball comes to rest.
-export function groundRun(landing, turf) {
+//
+// `ground` is optional: (x, z) → height in metres (terrain.js). With it the
+// bounces and the roll follow the slope and the result also says `atRest`.
+export function groundRun(landing, turf, ground) {
+  if (ground) return groundRunOn(landing, turf, ground);
   const start = landing.position.clone().setY(0);
   const position = start.clone();
   let velocity = landing.velocity.clone();
@@ -232,5 +243,173 @@ export function groundRun(landing, turf) {
     bounceDistance: bounceEnd.distanceTo(start),
     rollDistance,
     runDistance: rest.distanceTo(start),
+  };
+}
+
+// One impact on sloping ground. An impact has no "up" of its own beyond the
+// surface it hits, so it is worked in the slope's frame: the same model, pitch
+// mark included, with the slope's normal standing in for vertical.
+function bounceOn(velocity, spin, turf, normal) {
+  const toSlope = new Quaternion().setFromUnitVectors(normal, UP);
+  const after = bounce(
+    velocity.clone().applyQuaternion(toSlope),
+    spin.clone().applyQuaternion(toSlope),
+    turf,
+  );
+  const back = toSlope.invert();
+  return {
+    velocity: after.velocity.applyQuaternion(back),
+    spin: after.spin.applyQuaternion(back),
+  };
+}
+
+// groundRun over a ground with height and slope. The hops are arcs that end
+// where they meet the surface; the roll is stepped, pulled downhill by gravity
+// and slowed by the turf, so it can curve, gain speed or stop short. Heights in
+// the path are the ground's (the ball's centre is a radius above).
+function groundRunOn(landing, turf, ground) {
+  const onGround = (p) => p.setY(ground(p.x, p.z));
+  const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const start = onGround(landing.position.clone());
+  const position = start.clone();
+  let velocity = landing.velocity.clone();
+  let spin = landing.angularVelocity.clone();
+  let normal = groundNormal(ground, position.x, position.z);
+  let time = 0;
+  let hops = 0;
+  let atRest = true;
+  const points = [{ t: 0, position: position.clone() }];
+
+  for (let i = 0; i < MAX_BOUNCES; i++) {
+    // Already moving along or away from the surface: nothing to bounce off.
+    if (velocity.dot(normal) >= 0) break;
+    ({ velocity, spin } = bounceOn(velocity, spin, turf, normal));
+    if (velocity.dot(normal) < MIN_HOP_SPEED) break;
+
+    const from = position.clone();
+    const leaving = velocity.clone();
+    const at = (s) =>
+      new Vector3(
+        from.x + leaving.x * s,
+        from.y + leaving.y * s - 0.5 * GRAVITY * s * s,
+        from.z + leaving.z * s,
+      );
+    const clearance = (s) => {
+      const p = at(s);
+      return p.y - ground(p.x, p.z);
+    };
+    // Step along the arc to the first step that is back in the ground, then
+    // close in on the moment it touched.
+    let above = 0;
+    let below = STEP_SECONDS;
+    while (clearance(below) > 0 && time + below < MAX_RUN_SECONDS) {
+      above = below;
+      below += STEP_SECONDS;
+    }
+    if (clearance(below) > 0) {
+      // Still in the air at the cut-off (a drop with no bottom).
+      for (let s = STEP_SECONDS; s <= below; s += STEP_SECONDS) {
+        points.push({ t: time + s, position: at(s) });
+      }
+      position.copy(at(below));
+      time += below;
+      atRest = false;
+      break;
+    }
+    // The ground rose to meet it before it got clear: roll from here.
+    if (above === 0) break;
+    for (let k = 0; k < 50; k++) {
+      const middle = (above + below) / 2;
+      if (clearance(middle) > 0) above = middle;
+      else below = middle;
+    }
+    const airTime = below;
+    for (let s = STEP_SECONDS; s < airTime; s += STEP_SECONDS) {
+      points.push({ t: time + s, position: at(s) });
+    }
+    onGround(position.copy(at(airTime)));
+    velocity.y -= GRAVITY * airTime;
+    time += airTime;
+    points.push({ t: time, position: position.clone() });
+    normal = groundNormal(ground, position.x, position.z);
+    hops++;
+  }
+  const bounceEnd = position.clone();
+  let rollDistance = 0;
+
+  if (atRest) {
+    // Settle into rolling along the surface (friction removes any remaining
+    // slip).
+    const rolling = velocity
+      .clone()
+      .addScaledVector(normal, -velocity.dot(normal));
+    const slip = rolling
+      .clone()
+      .addScaledVector(spin.clone().cross(normal), -BALL_RADIUS);
+    rolling.addScaledVector(slip, -2 / 7);
+
+    const down = new Vector3(0, -GRAVITY, 0);
+    while (true) {
+      // Gravity's pull along the slope, and what the turf can take off the
+      // ball's speed in one step.
+      const pull = down
+        .clone()
+        .addScaledVector(normal, -down.dot(normal))
+        .multiplyScalar(ROLLING_SHARE);
+      const resistance = turf.rollFriction * GRAVITY * normal.y;
+      const holds = pull.length() <= resistance;
+      const before = rolling.clone();
+      rolling.addScaledVector(pull, STEP_SECONDS);
+      const speed = rolling.length();
+      const drop = resistance * STEP_SECONDS;
+
+      let step = STEP_SECONDS;
+      let stopped = false;
+      if (speed <= drop) {
+        if (holds) {
+          // Stops part-way through this step.
+          step = drop > 0 ? (speed / drop) * STEP_SECONDS : 0;
+          stopped = true;
+        }
+        // Otherwise it has run out of speed uphill on a slope it cannot stay
+        // on, and starts back down from a standstill.
+        rolling.set(0, 0, 0);
+      } else {
+        rolling.multiplyScalar((speed - drop) / speed);
+      }
+      const move = before.add(rolling).multiplyScalar(step / 2);
+      position.x += move.x;
+      position.z += move.z;
+      const height = position.y;
+      onGround(position);
+      rollDistance += Math.hypot(move.x, move.z, position.y - height);
+      time += step;
+      if (step > 0 || !stopped) {
+        points.push({ t: time, position: position.clone() });
+      }
+      if (stopped) break;
+      if (time >= MAX_RUN_SECONDS) {
+        atRest = false;
+        break;
+      }
+      // Carry the speed onto the slope under the ball now.
+      normal = groundNormal(ground, position.x, position.z);
+      const kept = rolling.length();
+      rolling.addScaledVector(normal, -rolling.dot(normal));
+      if (rolling.lengthSq() > 0) rolling.setLength(kept);
+    }
+  }
+
+  return {
+    points,
+    rest: position.clone(),
+    hops,
+    seconds: time,
+    // false when the run was cut off at MAX_RUN_SECONDS still moving
+    atRest,
+    // across the ground as a map shows it; the roll is measured along its path
+    bounceDistance: flat(bounceEnd, start),
+    rollDistance,
+    runDistance: flat(position, start),
   };
 }

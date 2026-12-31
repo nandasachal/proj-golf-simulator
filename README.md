@@ -182,7 +182,51 @@ than abstract.
   mark, speed-dependent restitution, friction that slides or grips, so backspin
   kills forward speed) until a hop would rise under about 5 cm, then rolls to rest
   at a constant deceleration tied to a Stimpmeter reading. Steeper landings and
-  more spin run less.
+  more spin run less. That is on level ground; given a ground (next
+  item) both follow its height and slope.
+- **Ground height and slope** (`src/simulate/terrain.js`; optional, and the
+  simulator itself does not use it yet: its range is level and it passes no
+  ground, which keeps the code path it always had) — the physics can be given a
+  ground: a function `ground(x, z)` returning the height in metres at a spot,
+  in the physics frame (+x left, +z toward the target), with 0 at the ball on
+  the tee. It was added for `proj-influencer-golf-animations`, which plays real
+  holes from Node.
+  ```js
+  const ground = (x, z) => heightOfTheHoleAt(x, z); // metres, 0 at the tee
+  const shot = new Shot({ ...launch, ground }).aim(aimDegrees);
+  const run = groundRun(shot.points[shot.points.length - 1], turf, ground);
+  // shot.points end on the ground; run.points, run.rest follow it; run.atRest
+  ```
+  - *Flight*: the same forces, carried on until the ball meets the ground,
+    below or above the tee. `aim()` flies the shot again down the new line,
+    since the ground does not turn with it. A ground the ball never reaches in
+    60 s throws.
+  - *Slope* is measured across 1 m (`SLOPE_SPAN`), which suits heights
+    surveyed about a metre apart; features smaller than that are not felt.
+  - *Bounce*: the same impact model, worked in the slope's own frame (the
+    slope's normal stands in for vertical, pitch mark included). Each hop ends
+    where its arc meets the surface.
+  - *Roll*: stepped every 0.01 s. Gravity pulls the ball along the slope at
+    5/7 of its full strength (a rolling solid ball; standard mechanics), and
+    the turf's rolling resistance, the same Stimpmeter figure as on the level
+    times the cosine of the slope, works against the motion. So the roll
+    curves downhill, runs on downhill and stops short uphill, and a ball stops
+    only where the turf can hold it. A run still moving after 60 s is cut off
+    and reports `atRest: false`.
+  - *Measured vs assumed*: nothing here was fitted. The 5/7 and the cosine are
+    textbook; using Penner's level-ground impact unchanged on a slope, and
+    judging "too small to be a hop" by speed away from the slope, are
+    assumptions with no data behind them. Level ground at height 0 reproduces
+    the no-ground result (landing to 1e-6 m, rest to 1 mm). On Pebble Beach's
+    7th (gap wedge, green 8.85 m down, 2.3% rising to the right) the slope
+    moves the ball 0.31 m left, close to a hand estimate of 0.3 m.
+  - *Limits*: one turf everywhere (no bunkers, rough or water); no wind; hops
+    fly without air drag, as on the level; a rolling ball stays on the surface
+    and never takes off from a crest or ledge; the ball is a point, so its
+    radius is ignored against the slope; there is no lip, cup or flagstick; a
+    ball on a slope the turf cannot hold keeps going until it finds flatter
+    ground. With no ground given, `groundRun`'s result has no `atRest` field
+    and heights are all 0.
 - **Turf** — the landing area is flat. Four conditions feed the ground model and
   are all editable in Settings (the ⋯ button on the control panel): grass species, height of
   cut (0.35–1.5 in), ground firmness (0–1) and leaf wetness (0–1). Ryegrass is
@@ -209,6 +253,7 @@ React UI (App.js, components/)          src/simulate/ (no React)
   Hit button                          shot.js                launch → trajectory points
   club chip, settings modal           clubs.js               the bag: loft, lie, tour delivery
   ⋯ settings modal (turf)             ground.js              touchdown → bounces + roll
+                                      terrain.js             optional ground height → slope (not used by the app)
   mode buttons, score                 game.js                ground and air targets, hit or miss
   Auto club switch (Settings)         auto-club.js           the club that suits a target
   shot readout  ◄── callbacks ──────  shot-analysis.js       trajectory → carry, total, shape…

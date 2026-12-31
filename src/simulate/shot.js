@@ -4,6 +4,8 @@ import { toMPS } from "./conversions-lib";
 const DRAG = 0.21;
 const SPIN_DRAG = 0.3;
 const LIFT = 0.43;
+// With a ground given, a flight that has not met it by now never will.
+const MAX_FLIGHT_SECONDS = 60;
 
 export const Shot = function (options) {
   this.points = [];
@@ -48,6 +50,10 @@ export const Shot = function (options) {
   // simulation properties
   this.dt = options.dt || 0.001; //seconds
 
+  // Optional: (x, z) → height of the ground in metres, 0 at the tee (see
+  // terrain.js). Without it the flight ends back at tee height.
+  this.ground = options.ground || null;
+
   // initial velocity
   initPoint.velocity = this.getInitialVelocity(
     this.initSpeedMPH,
@@ -72,6 +78,16 @@ Shot.prototype.aim = function (degreesRight) {
   if (!degreesRight) return this;
   var up = new Vector3(0, 1, 0);
   var angle = (-degreesRight * Math.PI) / 180;
+  if (this.ground) {
+    // The ground does not turn with the shot, so a turned flight would end
+    // over different ground: fly it again down the new line.
+    var start = this.points[0].clone();
+    start.velocity.applyAxisAngle(up, angle);
+    start.angularVelocity.applyAxisAngle(up, angle);
+    this.points = [];
+    this.projectShot(start);
+    return this;
+  }
   for (var i = 0; i < this.points.length; i++) {
     this.points[i].position.applyAxisAngle(up, angle);
     this.points[i].velocity.applyAxisAngle(up, angle);
@@ -111,6 +127,8 @@ Shot.prototype.projectShot = function (initPoint) {
   // initial point
   var lastPoint = initPoint.clone();
   this.points.push(lastPoint);
+  var ground = this.ground;
+  var lastClear = ground ? this.clearance(lastPoint.position) : 0;
 
   while (true) {
     var newPoint = lastPoint.clone();
@@ -124,7 +142,31 @@ Shot.prototype.projectShot = function (initPoint) {
     var decayRate = this.angularDecayVector(newPoint);
     newPoint.angularVelocity.add(decayRate);
 
-    if (newPoint.position.y <= 0) {
+    if (ground) {
+      var clear = this.clearance(newPoint.position);
+      // Coming down through the surface (a ball teed a touch below a rough
+      // ground reading is let out first).
+      if (clear <= 0 && lastClear >= 0) {
+        var part = lastClear > clear ? lastClear / (lastClear - clear) : 0;
+        newPoint.position.lerpVectors(
+          lastPoint.position,
+          newPoint.position,
+          part,
+        );
+        newPoint.velocity.lerpVectors(
+          lastPoint.velocity,
+          newPoint.velocity,
+          part,
+        );
+        newPoint.position.y = ground(newPoint.position.x, newPoint.position.z);
+        this.points.push(newPoint);
+        break;
+      }
+      if (this.points.length * this.dt > MAX_FLIGHT_SECONDS) {
+        throw new Error("The ball never came down on the ground it was given");
+      }
+      lastClear = clear;
+    } else if (newPoint.position.y <= 0) {
       // Finish exactly on the ground rather than a fraction of a step below it.
       var fraction =
         lastPoint.position.y / (lastPoint.position.y - newPoint.position.y);
@@ -146,6 +188,11 @@ Shot.prototype.projectShot = function (initPoint) {
 
     lastPoint = newPoint;
   }
+};
+
+// Height of a position above the ground under it.
+Shot.prototype.clearance = function (position) {
+  return position.y - this.ground(position.x, position.z);
 };
 
 Shot.prototype.getAcceleration = function (currentPoint) {
